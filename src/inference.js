@@ -15,7 +15,8 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
   var nameSpace = '';
   var memberOf;
   var idRegex = /[a-zA-Z_][a-zA-Z0-9_]*/;
-  function InferenceError(message) {
+  function InferenceError(message, node) {
+    this.sourceIndex = node.source.startIdx;
     this.name = 'InferenceError';
     this.message = message || '';
     this.stack = new Error().stack;
@@ -60,7 +61,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     errorObj.list = opPairs;
     errorObj.bool = opPairs;
     if (errorObj[ret] && errorObj[ret][opStr]) {
-      throw new InferenceError('cannot ' + errorObj[ret][opStr] + ' ' + ret + ' values');
+      throw new InferenceError('cannot ' + errorObj[ret][opStr] + ' ' + ret + ' values', op);
     }
     return ret || 'unknown';
   }
@@ -147,7 +148,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       if (type === 'dict') {
         name = a.sourceString + '#' + c.sourceString;
       } else if (type === 'bool') {
-        throw new InferenceError('bools (' + a.sourceString + ') cannot have properties');
+        throw new InferenceError('bools (' + a.sourceString + ') cannot have properties', c);
       } else {
         name = '$' + type + '#' + c.sourceString;
       }
@@ -164,13 +165,13 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
         name = a.sourceString + '#' + argName;
       } else if (thisType === 'string') {
         if (argType !== 'int') {
-          throw new InferenceError('Cannot index with a non-integer');
+          throw new InferenceError('Cannot index with a non-integer', c);
         }
         return 'string';
       } else if (thisType === 'list') {
         return 'unknown'; // TODO: fix this if possible
       } else if (thisType === 'bool' || thisType === 'int' || thisType === 'float') {
-        throw new InferenceError('Cannot index off ' + thisType + ' (' + a.sourceString + ')');
+        throw new InferenceError('Cannot index off ' + thisType + ' (' + a.sourceString + ')', a);
       }
       return tokenTypes.getVal(name);
     },
@@ -188,7 +189,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     FunctionDeclaration: function (a, id, c, params, e, f, body, h) {
       functionName = id.sourceString;
       if (tokenTypes.inferred[functionName]) {
-        throw new InferenceError('Cannot declare class twice');
+        throw new InferenceError('Cannot declare class twice', id);
       }
       tokenTypes.inferred[functionName] = {
         type: 'fun',
@@ -206,7 +207,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     IfStatement: function (a, b, cond, d, expr, f, elseCase) {
       var bool = cond.ti();
       if (bool !== 'bool') {
-        throw new InferenceError('Condition must be of type `bool`');
+        throw new InferenceError('Condition must be of type `bool`', cond);
       }
 
       expr.ti();
@@ -228,7 +229,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
         var rhsType = y.ti()[0];
         var lhsType = tokenTypes.getVal(id);
         if (!areCompatibleTypes(lhsType, rhsType)) {
-          throw new InferenceError('cannot assign ' + rhsType + ' to ' + lhsType + ' (' + this.sourceString + ')');
+          throw new InferenceError('cannot assign ' + rhsType + ' to ' + lhsType + ' (' + this.sourceString + ')', x);
         }
         tokenTypes.setVal(x.sourceString, rhsType);
         nameSpace = oldNameSpace;
@@ -298,7 +299,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       if (id.match(idRegex)) {
         var lhsType = tokenTypes.getVal(id);
         if (!areCompatibleTypes(lhsType, rhsType)) {
-          throw new InferenceError('cannot assign ' + rhsType + ' (' + z.sourceString + ') to ' + lhsType + ' (' + id + ')');
+          throw new InferenceError('cannot assign ' + rhsType + ' (' + z.sourceString + ') to ' + lhsType + ' (' + id + ')', z);
         }
         tokenTypes.setVal(x.sourceString, rhsType);
       }
@@ -314,14 +315,14 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       b.ti();
       var bool = e.ti();
       if (bool !== 'bool') {
-        throw new InferenceError('Condition must be of type `bool`');
+        throw new InferenceError('Condition must be of type `bool`', e);
       }
       return 'void';
     },
     IterationStatement_whileDo: function (a, b, c, d, e) {
       var bool = c.ti();
       if (bool !== 'bool') {
-        throw new InferenceError('Condition must be of type `bool`');
+        throw new InferenceError('Condition must be of type `bool`', c);
       }
       e.ti();
       return 'void';
@@ -332,7 +333,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       i.ti();
       var bool = e.ti()[0];
       if (bool !== 'bool') {
-        throw new InferenceError('Condition must be of type `bool`');
+        throw new InferenceError('Condition must be of type `bool`', e);
       }
       return 'void';
     },
@@ -342,7 +343,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       i.ti();
       var bool = e.ti()[0];
       if (bool !== 'bool') {
-        throw new InferenceError('Condition must be of type `bool`');
+        throw new InferenceError('Condition must be of type `bool`', e);
       }
       return 'void';
     },
@@ -365,8 +366,11 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     CallExpression_memberExpExp: function (x, y) {
       var funDec = tokenTypes.getObj(x.sourceString);
       var funInv = { args: y.ti() };
+      if (!funDec.args) {
+        throw new InferenceError(x.sourceString + ' is not a function', x);
+      }
       if (funDec.args.length !== funInv.args.length) {
-        throw new InferenceError('Argument lists must be same length');
+        throw new InferenceError('Argument lists must be same length', x);
       }
       for (var k = 0; k < funDec.args.length; k++) {
         var thisType = funDec.args[k].type;

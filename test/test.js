@@ -28,6 +28,7 @@ var inference = require('../src/inference');
 var tokenTypes = require('../src/types');
 var interp = require('../src/interp');
 var builtins = require('../src/builtins');
+var rainbows = require('../bin/rbInstance');
 var ohmFile = path.join(__dirname, '..', 'lib', 'ohm', 'examples', 'ecmascript', 'es5.ohm');
 
 set('-e');
@@ -66,6 +67,43 @@ describe('rainbows', function () {
     // Refresh things
     tokenTypes.refresh(true);
     logOutput = [];
+  });
+
+  describe('error locations', function () {
+    function checkError(code, name, token) {
+      var match = rainbows.g.match(code);
+      assert.ok(match.succeeded(), match.message);
+      var program = rainbows.s(match);
+      if (name === 'RuntimeError') program.ti();
+      assert.throws(function () {
+        if (name === 'RuntimeError') program.rb();
+        else program.ti();
+      }, { name: name, sourceIndex: code.lastIndexOf(token) });
+    }
+
+    it('points at an invalid operator, even across lines', function () {
+      checkError("'😀';\ntrue\n+\nfalse;\n1;", 'InferenceError', '+');
+    });
+
+    it('points at the condition inside a multiline statement', function () {
+      checkError('if (\n  1\n) { 3; }\n2;', 'InferenceError', '1');
+    });
+
+    it('points at the incompatible value in an assignment', function () {
+      checkError('var x = true;\nx =\n  2;\n3;', 'InferenceError', '2');
+    });
+
+    it('points at a call to an unknown function', function () {
+      checkError('3;\nfoo(1);\n4;', 'InferenceError', 'foo');
+    });
+
+    it('points at an undefined identifier at the start of the program', function () {
+      checkError('abc;\n2;', 'RuntimeError', 'abc');
+    });
+
+    it('points at a missing property at runtime', function () {
+      checkError("var x = '12';\nvar v = x.missing;\n3;", 'RuntimeError', 'missing');
+    });
   });
 
   describe('int arith', function () {

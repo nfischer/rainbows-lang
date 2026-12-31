@@ -8,8 +8,7 @@ var jscode;
 
 var DEFAULT_TYPE = 'inferred type';
 var updateSlider;
-var outputError;
-var m;
+var updateTimer;
 
 var rbTypeList = [DEFAULT_TYPE, 'string', 'int', 'float', 'bool', 'list', 'dict'];
 // This will modify the given DOM node to be styled after the given rainbows
@@ -143,10 +142,19 @@ function showOutput(outputStr, type) {
   $('#rainbows-output .CodeMirror-line > span').addClass('rb-type-' + type);
 }
 
+function scheduleUpdate() {
+  // An edit invalidates both pending inference and delayed evaluation.
+  clearTimeout(updateTimer);
+  updateTimer = setTimeout(main, 30);
+}
+
 function main() {
+  clearTimeout(updateTimer);
+  editorError.hide();
   // TODO: clear out `env` for any token that isn't currently present
   showOutput('...');
-  var resultType = getJsType(editor.getValue());
+  var match = grammars.Rainbows.match(editor.getValue());
+  var resultType = getJsType(match);
   tokenTypes.result = resultType;
 
   // keywords
@@ -182,10 +190,21 @@ function main() {
   });
 
   // now interpret it
-  if (resultType) {
-    // this is null if type inference fails
-    setTimeout(function () {
-      var val = interp();
+  if (resultType !== null) {
+    updateTimer = setTimeout(function () {
+      var val;
+      try {
+        val = s(match).rb();
+      } catch (e) {
+        if (e.name === 'RuntimeError') {
+          editorError.show(e, e.sourceIndex);
+          showOutput('Please fix your runtime errors');
+        } else {
+          console.error(e);
+          showOutput(String(e));
+        }
+        return;
+      }
       var result;
       if (val === null || val === undefined) {
         result = '[no expression value]';
@@ -195,7 +214,7 @@ function main() {
       showOutput(result, resultType);
     }, 30);
   } else {
-    showOutput('Please fix your type errors');
+    showOutput(match.failed() ? 'Please fix your syntax errors' : 'Please fix your type errors');
   }
 }
 
@@ -212,9 +231,7 @@ $(document).ready(function () {
     lineNumbers: true,
   });
 
-  editor.on('change', function () {
-    setTimeout(main, 30);
-  });
+  editor.on('change', scheduleUpdate);
 
   var sliderMsg = 'Click on a grey variable to assign its type';
   $(document).ready(function () {
@@ -282,25 +299,6 @@ $(document).ready(function () {
   s.addOperation('rb()', rbInterp);
 });
 
-function interp() {
-  // var m = grammars.Rainbows.match(expr);
-  // if (m.succeeded()) {
-  //   return s(m).rb();
-  // } else {
-  //   throw "Error";
-  // }
-  if (m.succeeded()) {
-    try {
-      var ret = s(m).rb();
-      outputError.hide();
-      return ret;
-    } catch (e) {
-      outputError.show(e);
-      return null;
-    }
-  }
-}
-
 window.changeType = 'int';
 
 function getCssVariable(type) {
@@ -351,84 +349,41 @@ function messUpButton(type) {
 }
 
 var editorError = (function () {
-  var d = document.createElement('div');
-  var node = $(d).addClass('playground-error-msg');
   var widget;
-  return {
-    show: function (msg) {
-      node.text(msg);
-      if (widget) widget.clear();
-      widget = editor.addLineWidget(editor.lineCount() - 1, d);
-    },
-    hide: function () {
-      node.text('');
-      if (widget) widget.clear();
-    },
-  };
-}());
 
-// TODO(nate): get this div to display
-outputError = (function () {
-  var d = document.createElement('div');
-  var node = $(d).addClass('playground-error-msg');
-  var widget;
-  return {
-    show: function (msg) {
-      node.text(msg);
-      console.error(msg);
-      if (widget) widget.clear();
-      widget = jscode.addLineWidget(1, d);
-    },
-    hide: function () {
-      node.text('');
-      if (widget) widget.clear();
-    },
-  };
-}());
-
-// This accepts a javascript expression and returns a string denoting its type
-function getJsType(expr) {
-  // var widget;
-  m = grammars.Rainbows.match(expr);
-  if (m.succeeded()) {
-    try {
-      tokenTypes.refresh();
-      var ret = s(m).ti();
-      editorError.hide();
-      return ret;
-    } catch (e) {
-      if (e.constructor.name === 'InferenceError') {
-        editorError.show(e);
-      } else {
-        throw e;
-      }
-      return null;
+  function hide() {
+    if (widget) {
+      widget.clear();
+      widget = null;
     }
   }
-  // } else {
-  //  var timeout;
-  //  editor.on('keyHandled', function () {
-  //    if(timeout) {
-  //      clearTimeout(timeout);
-  //      timeout = null;
-  //      setTimeout(function () {
-  //        if (widget) widget.clear();
-  //        widget = null;
-  //      }, 200);
-  //    }
-  //  });
-  //  timeout = setTimeout(function () {
-  //    if (m.message) {
-  //      try {
-  //        var lineNum = m.message.match(/Line: (\d+),/)[1];
-  //      } catch(e) {
-  //        lineNum = 14;
-  //      }
-  //      var d = document.createElement('div');
-  //      d.appendChild(document.createTextNode(m.message));
-  //      widget = widget || editor.addLineWidget(parseInt(lineNum), d);
-  //    }
-  //  }, 30);
+
+  return {
+    show: function (msg, index) {
+      hide();
+      var node = document.createElement('div');
+      node.className = 'playground-error-msg';
+      node.textContent = String(msg);
+      var line = editor.posFromIndex(index).line;
+      widget = editor.addLineWidget(line, node, { noHScroll: true });
+    },
+    hide: hide,
+  };
+}());
+
+function getJsType(match) {
+  tokenTypes.refresh();
+  if (match.failed()) {
+    editorError.show(match.shortMessage, match.getRightmostFailurePosition());
+    return null;
+  }
+  try {
+    return s(match).ti();
+  } catch (e) {
+    if (e.name !== 'InferenceError') throw e;
+    editorError.show(e, e.sourceIndex);
+    return null;
+  }
 }
 
 $(document).ready(function () {
@@ -474,7 +429,7 @@ $(document).ready(function () {
     if (myType !== DEFAULT_TYPE) messUpButton(myType);
 
     // infer types, but now we'll remember the user's manual changes
-    setTimeout(main, 30);
+    scheduleUpdate();
   };
   $('#slider-1').slider({
     min: 0,
