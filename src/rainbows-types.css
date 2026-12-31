@@ -55,22 +55,22 @@
   font-weight: bold;
 }
 
-/* For "underlining" arguments */
+/* Paint underlines without changing the line heights measured by CodeMirror. */
 .rb-arg-type-bool {
-  border-bottom: 0.2em solid var(--bool-color) !important;
+  box-shadow: inset 0 -0.15em 0 var(--bool-color) !important;
 }
 .rb-arg-type-string {
-  border-bottom: 0.2em solid var(--string-color) !important;
+  box-shadow: inset 0 -0.15em 0 var(--string-color) !important;
 }
 .rb-arg-type-int {
-  border-bottom: 0.2em solid var(--int-color) !important;
+  box-shadow: inset 0 -0.15em 0 var(--int-color) !important;
 }
 .rb-arg-type-float {
-  border-bottom: 0.2em solid var(--float-color) !important;
+  box-shadow: inset 0 -0.15em 0 var(--float-color) !important;
 }
 .rb-arg-type-dict {
-  border-bottom: 0.2em solid var(--dict-color) !important;
+  box-shadow: inset 0 -0.15em 0 var(--dict-color) !important;
 }
 .rb-arg-type-list {
-  border-bottom: 0.2em solid var(--list-color) !important;
+  box-shadow: inset 0 -0.15em 0 var(--list-color) !important;
 }
