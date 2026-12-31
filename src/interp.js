@@ -25,7 +25,8 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
 }
 
 (function () {
-  function RuntimeError(message) {
+  function RuntimeError(message, node) {
+    this.sourceIndex = node.source.startIdx;
     this.name = 'RuntimeError';
     this.message = message || '';
     this.stack = new Error().stack;
@@ -44,15 +45,15 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     }
     return value;
   }
-  function truthy(cond) {
-    if (typeof cond !== 'boolean') throw new RuntimeError('Condition must be of type `bool`');
+  function truthy(cond, node) {
+    if (typeof cond !== 'boolean') throw new RuntimeError('Condition must be of type `bool`', node);
     return cond;
   }
   function arithHelper(x, y) {
     var a = x.ti();
     var b = y.ti();
-    if (a === 'dict' || b === 'dict') throw new RuntimeError('cannot add dicts');
-    if (a === 'list' || b === 'list') throw new RuntimeError('cannot add lists');
+    if (a === 'dict' || b === 'dict') throw new RuntimeError('cannot add dicts', a === 'dict' ? x : y);
+    if (a === 'list' || b === 'list') throw new RuntimeError('cannot add lists', a === 'list' ? x : y);
     var ret;
     ['string', 'float', 'int'].forEach(function (type) {
       if (ret) return;
@@ -137,7 +138,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     FunctionDeclaration: function (a, id, c, params, e, f, myBody, h) {
       var argList = params.sourceString.split(/,\s*/);
       var idName = id.sourceString;
-      if (env[idName] !== undefined) throw new RuntimeError('redefining ' + idName + ' is not allowed');
+      if (env[idName] !== undefined) throw new RuntimeError('redefining ' + idName + ' is not allowed', id);
       env[idName] = {
         args: argList,
         body: myBody,
@@ -153,7 +154,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       }
     },
     IfStatement: function (a, b, cond, d, expr, f, elseCase) {
-      if (truthy(cond.rb())) {
+      if (truthy(cond.rb(), cond)) {
         expr.rb();
       } else {
         elseCase.rb();
@@ -234,7 +235,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     },
     identifier: function (x) {
       var ret = env[x.sourceString];
-      if (ret === undefined) throw new RuntimeError(x.sourceString + ' is an undefined identifier');
+      if (ret === undefined) throw new RuntimeError(x.sourceString + ' is an undefined identifier', x);
       var type = this.ti();
       return cast(type, ret);
     },
@@ -244,28 +245,28 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     IterationStatement_doWhile: function (a, b, c, d, e, f, g) {
       do {
         b.rb();
-      } while (truthy(e.rb()));
+      } while (truthy(e.rb(), e));
       return null;
     },
     _terminal: function () {
       return null;
     },
     IterationStatement_whileDo: function (a, b, c, d, e) {
-      while (truthy(c.rb())) {
+      while (truthy(c.rb(), c)) {
         e.rb();
       }
       return null;
     },
     IterationStatement_for3: function (a, b, c, d, e, f, g, h, i) {
       // TODO(nate): fix
-      for (c.rb(); truthy(e.rb()[0]); g.rb()) {
+      for (c.rb(); truthy(e.rb()[0], e); g.rb()) {
         i.rb();
       }
       return null;
     },
     IterationStatement_for3var: function (a, b, _var, c, d, e, f, g, h, i) {
       // TODO(nate): fix
-      for (c.rb(); truthy(e.rb()[0]); g.rb()) {
+      for (c.rb(); truthy(e.rb()[0], e); g.rb()) {
         i.rb();
       }
       return null;
@@ -303,7 +304,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
         funDecl = builtins[x.sourceString];
         ret = funDecl.apply(undefined, _toConsumableArray(funInv.args));
       } else {
-        throw new RuntimeError('undefined function');
+        throw new RuntimeError('undefined function', x);
       }
 
       var type = x.ti();
@@ -324,7 +325,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       if (that[c.sourceString] !== undefined) {
         return that[c.sourceString];
       } else {
-        throw new RuntimeError('builtin properties not yet supported');
+        throw new RuntimeError('builtin properties not yet supported', c);
       }
     },
     MemberExpression_arrayRefExp: function (a, b, c, d) {
@@ -333,7 +334,7 @@ if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
       if (that[idx] !== undefined) {
         return that[idx];
       } else {
-        throw new RuntimeError('builtin properties not yet supported');
+        throw new RuntimeError('builtin properties not yet supported', c);
       }
     },
     PrimaryExpression_parenExpr: function (x, y, z) {

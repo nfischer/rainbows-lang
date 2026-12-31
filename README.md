@@ -40,7 +40,7 @@ you want to run the dev unit tests, you'll need NodeJS v6+.
  - Quickly cast things to a different type just by using the color slider
  - Customize the color scheme by picking new colors for each type
  - Type hints pop up when hovering over any identifier or literal
- - Type errors display at the bottom of the editor
+ - Syntax, type, and runtime errors appear below the line where they occur
 
 Also, check out the [official vim
 plugin](https://github.com/nfischer/vim-rainbows)!
